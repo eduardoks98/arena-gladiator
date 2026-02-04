@@ -1,0 +1,140 @@
+// ==========================================
+// PRISMA SCHEMA - ARENA GLADIATOR
+// Padronizado estilo Laravel (snake_case)
+// ==========================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// USERS & AUTHENTICATION
+// ==========================================
+
+model User {
+  id String @id @default(uuid())
+
+  // OAuth / External IDs
+  google_id    String? @unique
+  game_user_id String? @unique // Games Admin centralized auth
+
+  // Profile
+  email        String  @unique
+  username     String  @unique
+  display_name String
+  avatar_url   String?
+
+  // Flags
+  is_admin Boolean @default(false)
+
+  // Game Stats
+  games_played Int @default(0)
+  games_won    Int @default(0)
+
+  // Ranking
+  tier     String @default("Bronze")
+  division Int?   @default(4)
+  lp       Int    @default(0)
+  mmr      Int    @default(0)
+
+  // Progression
+  total_xp Int @default(0)
+
+  // Timestamps
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+  last_login_at DateTime?
+
+  // Relations
+  game_participants GameParticipant[]
+
+  // Indexes
+  @@index([tier, division, lp])
+  @@index([mmr(sort: Desc)])
+  @@index([total_xp(sort: Desc)])
+  @@map("users")
+}
+
+// ==========================================
+// GAMES
+// ==========================================
+
+model Game {
+  id String @id @default(uuid())
+
+  // Identifiers
+  room_code String @unique
+
+  // Foreign Keys
+  winner_id String?
+
+  // Settings
+  max_players Int     @default(8)
+  is_ranked   Boolean @default(false)
+
+  // State
+  status     GameStatus @default(WAITING)
+  game_state String?    @db.LongText
+
+  // Timestamps
+  created_at DateTime  @default(now())
+  started_at DateTime?
+  ended_at   DateTime?
+
+  // Relations
+  game_participants GameParticipant[]
+
+  // Indexes
+  @@index([status])
+  @@index([room_code])
+  @@index([created_at(sort: Desc)])
+  @@map("games")
+}
+
+enum GameStatus {
+  WAITING
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+model GameParticipant {
+  id String @id @default(uuid())
+
+  // Foreign Keys
+  game_id String
+  user_id String?
+
+  // Guest Info
+  guest_name String?
+
+  // Socket
+  socket_id String?
+
+  // Results
+  position Int?
+
+  // Ranking Changes
+  xp_earned  Int?
+  lp_change  Int?
+  mmr_change Int?
+
+  // Timestamps
+  joined_at DateTime  @default(now())
+  left_at   DateTime?
+
+  // Relations
+  game Game  @relation(fields: [game_id], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+  // Indexes
+  @@unique([game_id, user_id])
+  @@index([game_id])
+  @@index([user_id])
+  @@map("game_participants")
+}
